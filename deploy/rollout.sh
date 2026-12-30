@@ -48,7 +48,6 @@ WA_GATEWAY_PASS=${WA_GATEWAY_PASS:-}
 WA_GATEWAY_SENDER=${WA_GATEWAY_SENDER:-BUZWAP}
 EOF
 
-# Remove any lines where required vars expanded to empty
 sed -i '/^DATABASE_URL=$/d' "$ENVFILE"
 sed -i '/^JWT_SECRET=$/d' "$ENVFILE"
 
@@ -102,18 +101,27 @@ docker run -d --name "$BACKEND_CONTAINER" \
 
 echo "==> Waiting for backend health..."
 sleep 10
-for i in 1 2 3 4 5; do
+HEALTHY=0
+for i in $(seq 1 20); do
   if docker exec "$BACKEND_CONTAINER" wget -qO- "$HEALTH_URL" >/dev/null 2>&1; then
     echo "    Backend healthy"
+    HEALTHY=1
     break
   fi
-  if [ "$i" -eq 5 ]; then
-    echo "    Backend did not become healthy — aborting" >&2
-    exit 1
-  fi
-  echo "    Attempt $i/5 - waiting..."
-  sleep 5
+  echo "    Attempt $i/20 - waiting..."
+  sleep 3
 done
+
+if [ "$HEALTHY" -ne 1 ]; then
+  echo "    Backend did not become healthy — dumping diagnostics" >&2
+  echo "    ---- container state ----" >&2
+  docker ps -a --filter "name=^/${BACKEND_CONTAINER}$" >&2 || true
+  echo "    ---- last 200 log lines ----" >&2
+  docker logs --tail 200 "$BACKEND_CONTAINER" >&2 || true
+  echo "    ---- direct health probe ----" >&2
+  docker exec "$BACKEND_CONTAINER" wget -S -O- "$HEALTH_URL" >&2 || true
+  exit 1
+fi
 
 # ── Restart frontend ──────────────────────────────────────────────────
 echo "==> Restarting frontend..."
