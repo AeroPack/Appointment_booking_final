@@ -72,6 +72,20 @@ docker start "$DB_CONTAINER" 2>/dev/null || docker run -d \
   -v appointment_booking_pgdata:/var/lib/postgresql/data \
   postgres:16-alpine
 
+echo "==> Waiting for PostgreSQL to be ready..."
+for i in $(seq 1 30); do
+  if docker exec "$DB_CONTAINER" pg_isready -U postgres >/dev/null 2>&1; then
+    echo "    PostgreSQL ready"
+    break
+  fi
+  if [ "$i" -eq 30 ]; then
+    echo "    PostgreSQL did not become ready in time — aborting" >&2
+    exit 1
+  fi
+  echo "    Attempt $i/30 - waiting..."
+  sleep 2
+done
+
 docker exec "$DB_CONTAINER" psql -U postgres -tc \
   "SELECT 1 FROM pg_database WHERE datname='appointment_booking'" | grep -q 1 \
   || docker exec "$DB_CONTAINER" psql -U postgres -c "CREATE DATABASE appointment_booking"
@@ -92,6 +106,10 @@ for i in 1 2 3 4 5; do
   if docker exec "$BACKEND_CONTAINER" wget -qO- "$HEALTH_URL" >/dev/null 2>&1; then
     echo "    Backend healthy"
     break
+  fi
+  if [ "$i" -eq 5 ]; then
+    echo "    Backend did not become healthy — aborting" >&2
+    exit 1
   fi
   echo "    Attempt $i/5 - waiting..."
   sleep 5
