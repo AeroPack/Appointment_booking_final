@@ -147,7 +147,7 @@ jobs:
         env:
           BACKEND_IMAGE: ${{ env.BACKEND_IMAGE }}:latest
           FRONTEND_IMAGE: ${{ env.FRONTEND_IMAGE }}:latest
-          DATABASE_URL: "postgresql://postgres:${{ secrets.DB_PASSWORD }}@new_project_db:5432/appointment_booking"
+          DATABASE_URL: "postgresql://postgres:${{ secrets.DB_PASSWORD }}@aeropackpos_db:5432/appointment_booking"
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           WA_PROVIDER: ${{ secrets.WA_PROVIDER }}

@@ -5,7 +5,8 @@ set -euo pipefail
 NETWORK="aeropos-backend_default"
 BACKEND_CONTAINER="appointment_booking_backend"
 FRONTEND_CONTAINER="appointment_booking_frontend"
-DB_CONTAINER="new_project_db"
+DB_CONTAINER="aeropackpos_db"
+DB_NETWORK="aeropackpos_network"
 HEALTH_URL="http://localhost:5000/api/health"
 
 BACKEND_IMAGE="${BACKEND_IMAGE:?BACKEND_IMAGE is required}"
@@ -61,43 +62,25 @@ echo "==> Ensuring Docker network..."
 docker network inspect "$NETWORK" >/dev/null 2>&1 \
   || docker network create "$NETWORK"
 
-# ── Ensure PostgreSQL ─────────────────────────────────────────────────
-echo "==> Ensuring PostgreSQL..."
-docker start "$DB_CONTAINER" 2>/dev/null || docker run -d \
-  --name "$DB_CONTAINER" \
-  --network "$NETWORK" \
-  -e POSTGRES_PASSWORD="${DB_PASSWORD:?DB_PASSWORD is required}" \
-  -e POSTGRES_DB=appointment_booking \
-  -v appointment_booking_pgdata:/var/lib/postgresql/data \
-  postgres:16-alpine
-
-echo "==> Waiting for PostgreSQL to be ready..."
-for i in $(seq 1 30); do
-  if docker exec "$DB_CONTAINER" pg_isready -U postgres >/dev/null 2>&1; then
-    echo "    PostgreSQL ready"
-    break
-  fi
-  if [ "$i" -eq 30 ]; then
-    echo "    PostgreSQL did not become ready in time — aborting" >&2
-    exit 1
-  fi
-  echo "    Attempt $i/30 - waiting..."
-  sleep 2
-done
-
-docker exec "$DB_CONTAINER" psql -U postgres -tc \
-  "SELECT 1 FROM pg_database WHERE datname='appointment_booking'" | grep -q 1 \
-  || docker exec "$DB_CONTAINER" psql -U postgres -c "CREATE DATABASE appointment_booking"
+# ── Check PostgreSQL ──────────────────────────────────────────────────
+# Owned by the aeropackpos stack and holds live data: never create it here.
+echo "==> Checking PostgreSQL..."
+docker exec "$DB_CONTAINER" psql -U postgres -d appointment_booking -c 'SELECT 1' >/dev/null || {
+  echo "    appointment_booking is not reachable in $DB_CONTAINER — aborting" >&2
+  exit 1
+}
 
 # ── Restart backend ───────────────────────────────────────────────────
 echo "==> Restarting backend..."
 docker stop "$BACKEND_CONTAINER" 2>/dev/null || true
 docker rm "$BACKEND_CONTAINER" 2>/dev/null || true
-docker run -d --name "$BACKEND_CONTAINER" \
+docker create --name "$BACKEND_CONTAINER" \
   --network "$NETWORK" \
   -p 7680:5000 \
   --env-file "$ENVFILE" \
   "$BACKEND_IMAGE"
+docker network connect "$DB_NETWORK" "$BACKEND_CONTAINER"
+docker start "$BACKEND_CONTAINER"
 
 echo "==> Waiting for backend health..."
 sleep 10
