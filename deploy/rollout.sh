@@ -31,6 +31,7 @@ cat > "$ENVFILE" <<EOF
 DATABASE_URL=${DATABASE_URL}
 JWT_SECRET=${JWT_SECRET}
 NODE_ENV=production
+PORT=5000
 GEMINI_API_KEY=${GEMINI_API_KEY}
 WA_PROVIDER=${WA_PROVIDER}
 EVOLUTION_API_URL=${EVOLUTION_API_URL}
@@ -76,6 +77,7 @@ docker stop "$BACKEND_CONTAINER" 2>/dev/null || true
 docker rm "$BACKEND_CONTAINER" 2>/dev/null || true
 docker create --name "$BACKEND_CONTAINER" \
   --network "$NETWORK" \
+  --network-alias backend \
   -p 7680:5000 \
   --env-file "$ENVFILE" \
   "$BACKEND_IMAGE"
